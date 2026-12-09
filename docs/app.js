@@ -9,12 +9,22 @@
     { key: "Planned – commercial", slug: "planned_commercial", color: "var(--c-commercial)",
       def: "A broadband company has said it plans to build gigabit coverage here without public money." },
     { key: "Not planned", slug: "not_planned", color: "var(--c-notplanned)",
-      def: "No gigabit connection and no plan on record. Premises marked “Gigabit White” are eligible for public subsidy." },
+      def: "Gigabit broadband is not planned for this address at this time. BDUK are considering whether these households could be included in a Project Gigabit contract or what alternatives might be available to improve the broadband connection to this address." },
     { key: "Not counted by BDUK", slug: "not_counted", color: "var(--c-notcounted)",
       def: "BDUK does not treat this as a premises for its plans (for example a non-residential or unoccupied building)." }
   ];
   var BY_KEY = {};
   STATUSES.forEach(function (s) { BY_KEY[s.key] = s; });
+  // Tile labels in "At a glance" that differ from the status name.
+  var TILE_LABEL = { "Not planned": "Not planned but under consideration" };
+  var COMMERCIAL = "Planned – commercial";
+
+  // Hide the commercial status everywhere while no premises has ever had it,
+  // so it comes back by itself if a future BDUK release includes one.
+  function dropUnusedCommercial(s, history) {
+    var used = s.by_status[COMMERCIAL] > 0 || history.some(function (r) { return +r.planned_commercial > 0; });
+    if (!used) STATUSES = STATUSES.filter(function (st) { return st.key !== COMMERCIAL; });
+  }
 
   function $(id) { return document.getElementById(id); }
   function el(tag, props, children) {
@@ -59,13 +69,13 @@
         none = n["Not planned"] + n["Planned – commercial"];
     $("headline").textContent = avail + " of the " + rec + " premises BDUK counts in the parish (" + pct(avail, rec) +
       ") can get gigabit broadband today. " + gis + " more (" + pct(gis, rec) +
-      ") are in a Project Gigabit plan, and " + n["Not planned"] + " have no plan on record.";
+      ") are in a Project Gigabit plan.";
     var tiles = $("tiles");
     tiles.appendChild(el("li", { class: "tile", style: "--tc:var(--border)" }, [
       el("span", { class: "n", text: String(s.total_premises) }), el("span", { class: "l", text: "premises in the parish" })]));
     STATUSES.forEach(function (st) {
       tiles.appendChild(el("li", { class: "tile", style: "--tc:" + st.color }, [
-        el("span", { class: "n", text: String(n[st.key]) }), el("span", { class: "l", text: st.key })]));
+        el("span", { class: "n", text: String(n[st.key]) }), el("span", { class: "l", text: TILE_LABEL[st.key] || st.key })]));
     });
   }
 
@@ -77,12 +87,15 @@
     }
     var join = function (a) { return a.join(", "); };
     box.appendChild(el("p", { text: g.premises + " premises are in a Project Gigabit plan. Supplier: " + join(g.suppliers) +
-      ". Contract scope: " + join(g.contract_scopes) + ". Final coverage date: " +
+      ". Contract scope: " + join(g.contract_scopes) + ". This Project Gigabit contract is expected to be completed by " +
       g.final_coverage_dates.map(fmtDate).join(", ") + "." }));
-    if (g.under_review && g.under_review === g.premises) {
-      box.appendChild(el("p", { text: "All " + g.under_review + " are classed “Gigabit Under Review” in the BDUK data." }));
-    } else if (g.under_review) {
-      box.appendChild(el("p", { text: g.under_review + " of these are classed “Gigabit Under Review” in the BDUK data." }));
+    var np = s.by_status["Not planned"];
+    if (np) {
+      box.appendChild(el("p", { text: "For the " + np + " dwellings that are not currently planned to receive gigabit broadband, " +
+        "the Government website states: “We are considering whether this address could be included in a Project Gigabit " +
+        "contract or what alternatives might be available to improve the broadband connection to this address”. " +
+        "This has also been confirmed in a BDUK letter to the Parish Council. The Parish Council are also in " +
+        "communication with Wessex Internet about these properties." }));
     }
     if (s.vouchers.length) {
       box.appendChild(el("p", { text: "Gigabit voucher connections on record: " + s.vouchers.map(function (v) {
@@ -230,9 +243,10 @@
 
   Promise.all([getJSON("data/summary.json"), getText("data/history.csv"), getJSON("data/points.json"), getJSON("data/last_check.json").catch(function () { return null; })])
     .then(function (r) {
-      var s = r[0];
+      var s = r[0], history = parseCSV(r[1]);
+      dropUnusedCommercial(s, history);
       renderMeta(s, r[3]); renderHeadline(s); renderGis(s); renderPostcodes(s); renderDefs();
-      renderChart(parseCSV(r[1]));
+      renderChart(history);
       renderMap(r[2], s);
     })
     .catch(function () {

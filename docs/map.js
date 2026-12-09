@@ -77,6 +77,10 @@
 
   // ---- map ----
   function build(points, summary, lastCheck) {
+    // Hide the commercial status while no premises has it (matches the main page).
+    if (!(summary.by_status["Planned – commercial"] > 0)) {
+      STATUSES = STATUSES.filter(function (s) { return s.key !== "Planned – commercial"; });
+    }
     var m = summary.release;
     $("meta").textContent = m.data_month + " BDUK release, published " + fmtDate(m.published) +
       ". Last checked " + fmtDate((lastCheck && lastCheck.last_checked) || summary.checked_at) +
